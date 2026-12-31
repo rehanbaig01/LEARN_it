@@ -836,73 +836,123 @@ if st.session_state.page == "Tool":
 
     if tool == "Upload PDF":
 
-        st.subheader("Upload your study material")
+    
+    # PDF LIBRARY
 
-        files = st.file_uploader(
-            "Choose PDF files",
-            type=["pdf"],
-            accept_multiple_files=True
-        )
+    st.subheader("Your PDF Library")
 
-        if files:
+    st.caption(f"{profile} · {subject}")
 
-            key = document_key(profile, subject)
+    # Upload PDFs
+    uploaded_files = st.file_uploader(
+        "Upload your study PDFs",
+        type=["pdf"],
+        accept_multiple_files=True,
+        key=f"library_upload_{profile}_{subject}"
+    )
 
-            if key not in st.session_state.documents:
-                st.session_state.documents[key] = []
+    key = document_key(profile, subject)
 
-            for file in files:
+    if key not in st.session_state.documents:
+        st.session_state.documents[key] = []
 
-                existing = [
-                    doc["name"]
-                    for doc in st.session_state.documents[key]
-                ]
+    # Save uploaded PDFs
+    if uploaded_files:
 
-                if file.name not in existing:
+        for file in uploaded_files:
 
-                    with st.spinner("Reading PDF..."):
+            existing = [
+                doc["name"]
+                for doc in st.session_state.documents[key]
+            ]
 
-                        text = extract_pdf(file)
+            if file.name in existing:
+                st.warning(f"{file.name} is already in your library.")
+                continue
 
-                    st.session_state.documents[key].append({
-                        "name": file.name,
-                        "text": text
-                    })
+            with st.spinner(f"Processing {file.name}..."):
 
-                    st.success(f"{file.name} uploaded.")
+                pdf_bytes = file.getvalue()
+                extracted_text = extract_pdf(file)
 
-        st.divider()
+                st.session_state.documents[key].append({
+                    "id": str(uuid.uuid4()),
+                    "name": file.name,
+                    "text": extracted_text,
+                    "data": pdf_bytes,
+                    "uploaded_at": datetime.now().strftime(
+                        "%d %b %Y, %I:%M %p"
+                    )
+                })
 
-        st.subheader("Your uploaded PDFs")
+            st.success(f"{file.name} added to your library.")
 
-        docs = get_documents(profile, subject)
+    st.divider()
 
-        if not docs:
-            st.info("No PDFs uploaded yet.")
+    # Search library
+    st.subheader("Saved Documents")
 
-        for index, doc in enumerate(docs):
+    search = st.text_input(
+        "Search PDFs",
+        placeholder="Search by document name..."
+    )
 
-            with st.expander(doc["name"]):
+    documents = st.session_state.documents[key]
+
+    filtered_documents = [
+        doc for doc in documents
+        if search.lower() in doc["name"].lower()
+    ]
+
+    st.caption(f"{len(filtered_documents)} document(s) found")
+
+    if not filtered_documents:
+
+        st.info("No matching PDFs in your library.")
+
+    else:
+
+        for index, doc in enumerate(filtered_documents):
+
+            with st.container(border=True):
+
+                st.markdown(f"### {doc['name']}")
 
                 st.caption(
-                    f"{len(doc['text'])} characters extracted"
+                    f"Added: {doc.get('uploaded_at', 'Previously uploaded')}"
                 )
 
-                st.text_area(
-                    "Extracted text",
-                    doc["text"],
-                    height=200,
-                    key=f"pdf_content_{index}"
-                )
+                col1, col2 = st.columns(2)
 
-                if st.button(
-                    "Delete PDF",
-                    key=f"delete_pdf_{index}"
-                ):
+                with col1:
 
-                    key = document_key(profile, subject)
-                    st.session_state.documents[key].pop(index)
-                    st.rerun()
+                    st.download_button(
+                        "Download PDF",
+                        data=doc["data"],
+                        file_name=doc["name"],
+                        mime="application/pdf",
+                        key=f"download_{doc['id']}"
+                    )
+
+                with col2:
+
+                    if st.button(
+                        "Delete",
+                        key=f"delete_{doc['id']}"
+                    ):
+
+                        documents.remove(doc)
+                        st.rerun()
+
+                with st.expander("Read extracted notes"):
+
+                    st.text_area(
+                        "PDF content",
+                        doc["text"],
+                        height=250,
+                        key=f"preview_{doc['id']}"
+                    )
+
 
 
     # -----------------------------------------------------
